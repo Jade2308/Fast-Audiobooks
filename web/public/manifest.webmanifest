@@ -1,0 +1,17 @@
+{
+  "name": "Fast Audiobooks",
+  "short_name": "Audiobooks",
+  "description": "Nghe truyện nói .m4a từ Google Drive, đồng bộ đa thiết bị và hỗ trợ tải offline.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAFBFA",
+  "theme_color": "#2E7D32",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
