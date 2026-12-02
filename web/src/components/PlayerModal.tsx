@@ -141,19 +141,32 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
 
           <div className="w-full space-y-5">
             <div className="space-y-1">
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="0.1"
-                value={progressPercent}
-                onChange={handleSliderChange}
-                onMouseDown={handleSliderStart}
-                onMouseUp={handleSliderEnd}
-                onTouchStart={handleSliderStart}
-                onTouchEnd={handleSliderEnd}
-                className="w-full h-1.5 bg-[#DCE2DB] dark:bg-[#232923] rounded-lg appearance-none cursor-pointer accent-brand-800 dark:accent-[#81C784]"
-              />
+              <div className="relative flex items-center w-full h-6">
+                <div className="w-full h-1.5 bg-[#DCE2DB] dark:bg-[#232923] rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-brand-800 dark:bg-[#81C784] rounded-full"
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value={progressPercent}
+                  onChange={handleSliderChange}
+                  onMouseDown={handleSliderStart}
+                  onMouseUp={handleSliderEnd}
+                  onTouchStart={handleSliderStart}
+                  onTouchEnd={handleSliderEnd}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                  aria-label="Thanh thời gian"
+                />
+                <div
+                  className="pointer-events-none absolute w-4 h-4 rounded-full bg-brand-800 dark:bg-[#81C784] shadow-md border-2 border-white dark:border-[#181C18] -translate-x-1/2"
+                  style={{ left: `${progressPercent}%` }}
+                />
+              </div>
               <div className="flex justify-between text-xs text-gray-500 dark:text-[#B8C0B6] font-semibold px-0.5">
                 <span>{formatTime(currentPos)}</span>
                 <span>{durationMs > 0 ? `-${formatTime(remainingMs)}` : '--:--'}</span>

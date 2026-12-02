@@ -610,9 +610,13 @@ export function App() {
         onOpenBookmarks={() => setIsBookmarksOpen(true)}
         onOpenChapters={() => {
           if (audioPlayer.currentBook) {
-            setModalBook(audioPlayer.currentBook);
-            setModalChapters(audioPlayer.chapters);
-            setIsChaptersOpen(true);
+            if (audioPlayer.chapters.length > 1) {
+              setModalBook(audioPlayer.currentBook);
+              setModalChapters(audioPlayer.chapters);
+              setIsChaptersOpen(true);
+            } else {
+              void handleOpenBookChapters(audioPlayer.currentBook);
+            }
           }
         }}
       />

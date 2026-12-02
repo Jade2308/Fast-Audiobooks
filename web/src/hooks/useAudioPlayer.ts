@@ -194,6 +194,31 @@ export function useAudioPlayer({
     [isAuthenticated, revokeObjectUrl]
   );
 
+  const hydrateChaptersForBook = useCallback(
+    async (bookId: string, targetChapterId?: string, fallbackIndex: number = 0) => {
+      let fullChapters: Chapter[] = [];
+      if (isAuthenticated) {
+        fullChapters = await apiClient.listChapters(bookId).catch(() => []);
+      }
+      if (fullChapters.length === 0) {
+        fullChapters = await offlineStore.getOfflineChapters(bookId);
+      }
+      if (
+        fullChapters.length > 0 &&
+        currentBookRef.current?.id === bookId &&
+        !isPlayingRef.current
+      ) {
+        const curChapId = targetChapterId || chaptersRef.current[currentChapterIndexRef.current]?.id;
+        const matchedIdx = curChapId ? fullChapters.findIndex((c) => c.id === curChapId) : -1;
+        setChapters(fullChapters);
+        setCurrentChapterIndex(
+          matchedIdx >= 0 ? matchedIdx : Math.max(0, Math.min(fallbackIndex, fullChapters.length - 1))
+        );
+      }
+    },
+    [isAuthenticated]
+  );
+
   // Restore last playback state on startup so MiniPlayer is visible even before pressing Play
   useEffect(() => {
     if (currentBookRef.current) return;
@@ -208,6 +233,10 @@ export function useAudioPlayer({
       index: latest.chapterIndex,
     };
 
+    currentBookRef.current = book;
+    chaptersRef.current = [restoredChapter];
+    currentChapterIndexRef.current = 0;
+
     setCurrentBook(book);
     setChapters([restoredChapter]);
     setCurrentChapterIndex(0);
@@ -216,24 +245,19 @@ export function useAudioPlayer({
     if (latest.playbackSpeed > 0) {
       setPlaybackSpeed(latest.playbackSpeed);
     }
+  }, []);
 
-    // Hydrate full chapter list in background if online or offline
-    const hydrate = async () => {
-      let fullChapters: Chapter[] = [];
-      if (isAuthenticated) {
-        fullChapters = await apiClient.listChapters(book.id).catch(() => []);
-      }
-      if (fullChapters.length === 0) {
-        fullChapters = await offlineStore.getOfflineChapters(book.id);
-      }
-      if (fullChapters.length > 0 && currentBookRef.current?.id === book.id && !isPlayingRef.current) {
-        const matchedIdx = fullChapters.findIndex((c) => c.id === latest.chapterId);
-        setChapters(fullChapters);
-        setCurrentChapterIndex(matchedIdx >= 0 ? matchedIdx : Math.min(latest.chapterIndex, fullChapters.length - 1));
-      }
-    };
-    void hydrate();
-  }, [isAuthenticated]);
+  // Hydrate full chapter list once authenticated (or when restored book only has 1 placeholder item)
+  useEffect(() => {
+    const book = currentBook;
+    if (!book || chapters.length > 1) return;
+    const saved = storageService.getPlaybackState(book.id);
+    void hydrateChaptersForBook(
+      book.id,
+      saved?.chapterId || chapters[0]?.id,
+      saved?.chapterIndex ?? 0
+    );
+  }, [isAuthenticated, currentBook?.id, chapters.length, hydrateChaptersForBook]);
 
   // Attach native <audio> listeners once (reading fresh state through refs)
   useEffect(() => {
@@ -462,29 +486,60 @@ export function useAudioPlayer({
     }
   }, []);
 
-  const applySyncedState = useCallback((synced: PlaybackStateEntity) => {
-    if (isPlayingRef.current) return;
-    if (currentBookRef.current?.id !== synced.bookId) return;
+  const applySyncedState = useCallback(
+    (synced: PlaybackStateEntity) => {
+      if (isPlayingRef.current) return;
 
-    const chaps = chaptersRef.current;
-    const matchedIdx = chaps.findIndex((c) => c.id === synced.chapterId);
-    if (matchedIdx >= 0 && matchedIdx !== currentChapterIndexRef.current) {
-      setCurrentChapterIndex(matchedIdx);
-      if (audioRef.current) {
-        audioRef.current.src = '';
+      if (!currentBookRef.current) {
+        const book: AudioBook = { id: synced.bookId, name: synced.bookName };
+        const placeholder: Chapter = {
+          id: synced.chapterId,
+          name: synced.chapterName,
+          sizeBytes: 0,
+          index: synced.chapterIndex,
+        };
+        currentBookRef.current = book;
+        chaptersRef.current = [placeholder];
+        currentChapterIndexRef.current = 0;
+
+        setCurrentBook(book);
+        setChapters([placeholder]);
+        setCurrentChapterIndex(0);
+        setPositionMs(Math.max(0, synced.positionMs));
+        setDurationMs(Math.max(0, synced.durationMs));
+        if (synced.playbackSpeed > 0) {
+          setPlaybackSpeed(synced.playbackSpeed);
+        }
+        void hydrateChaptersForBook(synced.bookId, synced.chapterId, synced.chapterIndex);
+        return;
       }
-    } else if (audioRef.current && audioRef.current.src) {
-      audioRef.current.currentTime = synced.positionMs / 1000;
-    }
 
-    setPositionMs(synced.positionMs);
-    if (synced.durationMs > 0) {
-      setDurationMs(synced.durationMs);
-    }
-    if (synced.playbackSpeed > 0) {
-      setPlaybackSpeed(synced.playbackSpeed);
-    }
-  }, []);
+      if (currentBookRef.current.id !== synced.bookId) return;
+
+      const chaps = chaptersRef.current;
+      const matchedIdx = chaps.findIndex((c) => c.id === synced.chapterId);
+      if (matchedIdx >= 0 && matchedIdx !== currentChapterIndexRef.current) {
+        setCurrentChapterIndex(matchedIdx);
+        if (audioRef.current) {
+          audioRef.current.src = '';
+        }
+      } else if (audioRef.current && audioRef.current.src) {
+        audioRef.current.currentTime = synced.positionMs / 1000;
+      }
+
+      setPositionMs(synced.positionMs);
+      if (synced.durationMs > 0) {
+        setDurationMs(synced.durationMs);
+      }
+      if (synced.playbackSpeed > 0) {
+        setPlaybackSpeed(synced.playbackSpeed);
+      }
+      if (chaps.length <= 1) {
+        void hydrateChaptersForBook(synced.bookId, synced.chapterId, synced.chapterIndex);
+      }
+    },
+    [hydrateChaptersForBook]
+  );
 
   // Media Session API for lock screen & hardware keys
   useEffect(() => {
